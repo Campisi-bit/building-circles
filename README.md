@@ -4,13 +4,17 @@ Six to ten of your neighbors, one night a week, downstairs.
 
 Landlords pay; residents join free by scanning a QR code in their lobby. Residents are matched into small circles of neighbors who meet weekly in the building, led by a resident host.
 
-## What's built (first slice)
+## What's built (version 1)
 
-- **Building page** (`/b/<building>`): how many neighbors have joined, circles with open seats, and a join button.
-- **Two-minute sign-up** (`/b/<building>/join`): when you're free, what you'd enjoy, what you can bring, willingness to host, first name, floor, phone, 18+ and text-message consent. Signing up again with the same phone updates your answers.
-- **Admin** (`/admin`, password protected): add buildings, see sign-ups, hosts, reach and the most popular times, and print a QR poster for the lobby.
+- **Building page and sign-up** (`/b/<building>`): a QR code in the lobby leads to a two-minute sign-up: when you're free, what you'd enjoy, what you can bring, willingness to host, first name, floor, phone, 18+ and text consent.
+- **Matcher** (`/admin/<building>/circles`): forms circles of 6 to 10 who share a night and an interest, each with a willing host, mixing floors. The founder reviews and starts each circle, which schedules 8 weekly nights and texts everyone.
+- **Texts** (Twilio): circle reveal, a reminder the day before ("reply Y"), and a "who did you see?" check-in after each night. Replies of Y/N RSVP, STOP opts out, and any message that sounds like a crisis or safety issue gets crisis numbers and alerts the founder. The texting line never chats.
+- **Circle page** (`/c/<private link>`): the next night, who's coming and what they're bringing, RSVP, check-in, the circle's streak and how many neighbors you know.
+- **Host tools** (same page, for the host): a session plan drafted by Claude (or a built-in plan) that stays private until the host saves it, a list of anyone who missed two nights with a one-tap "we missed you" text, picking a co-host, and at the end of week 8, choosing to keep meeting or end the season.
+- **Landlord dashboard** (`/d/<private link>`, linked from admin): building-wide totals only. Any number based on fewer than 5 people is hidden.
+- **Admin** (`/admin`, password protected): buildings, sign-ups, popular times, QR poster, circles, the text log and safety alerts.
 
-Privacy choices built in from the start: floor is stored, never unit number; the landlord-facing view will only ever show totals.
+Privacy rules: floor is stored, never unit number; the landlord never sees names or attendance; opted-out residents are never texted; phone numbers are shared inside a circle only by choice, after the season.
 
 ## Run it locally
 
@@ -30,9 +34,11 @@ npm run typecheck
 npm run lint
 ```
 
-## Next slices
+## Deploy
 
-1. Matcher: form circles of 8 to 10 from sign-ups (time, interest, at least one host).
-2. Texts via Twilio: circle reveal, weekly reminder with each person's small job, check-in.
-3. Host tools: run sheet, nudge list, AI-drafted plans for the first four nights.
-4. Landlord dashboard: aggregate only, groups under 5 hidden.
+1. Create a Postgres database (Neon or Supabase) and a Vercel project from this repo.
+2. Set the variables from `.env.example` in Vercel. `APP_URL` must be the public address, because it goes into texts and the Twilio signature check.
+3. In Twilio, buy a number, register it for A2P 10DLC texting, and set its incoming-message webhook to `<APP_URL>/api/sms/inbound`.
+4. `vercel.json` runs `/api/cron` every hour for reminders and check-ins. Vercel's free plan only runs cron jobs once a day, so use a paid plan or call the endpoint hourly from another scheduler with the `CRON_SECRET` header.
+
+Without Twilio settings the app still works end to end: every text lands in the test outbox at `/admin/<building>/messages`. In production the inbound webhook refuses requests until Twilio is configured.

@@ -52,6 +52,9 @@ async function AdminBuilding({ params }: { params: Promise<{ slug: string }> }) 
         <Link href={`/b/${building.slug}`} className="rounded-lg border border-black/15 px-4 py-2">
           Resident page
         </Link>
+        <Link href={`/d/${building.dashboardToken}`} className="rounded-lg border border-black/15 px-4 py-2">
+          Landlord dashboard
+        </Link>
       </div>
 
       {topSlots.length > 0 && (

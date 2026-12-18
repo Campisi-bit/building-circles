@@ -12,6 +12,7 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@electric-sql/pglite": "^0.6.3",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.3",

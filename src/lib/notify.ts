@@ -24,7 +24,7 @@ export function revealText(opts: {
   link: string;
 }) {
   const who = opts.isHost
-    ? `You're hosting. We'll send your plan for night 1 before then.`
+    ? `You're hosting: your circle page drafts a plan for night 1.`
     : `Host: ${opts.host.firstName}${floorText(opts.host.floor)}.`;
   return (
     `Building Circles: your circle is ready! ${opts.circleName}, first night ${opts.firstMeeting}, ${opts.room}. ` +

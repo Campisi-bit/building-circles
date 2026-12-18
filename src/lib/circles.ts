@@ -13,14 +13,16 @@ import { SLOT_SCHEDULE, weeklySchedule } from "./time";
 
 export const SEASON_LENGTH = 8;
 const LIVE = ["forming", "active"] as const;
+/** Members of these circles aren't matched again (a graduated circle keeps meeting on its own). */
+const PLACED = ["forming", "active", "graduated"] as const;
 
-/** Residents who can be matched: still opted in and not already in a live circle. */
+/** Residents who can be matched: still opted in and not in a live or graduated circle. */
 export async function unplacedResidents(db: Db, buildingId: string) {
   const placed = db
     .select({ id: circleMembers.residentId })
     .from(circleMembers)
     .innerJoin(circles, eq(circles.id, circleMembers.circleId))
-    .where(and(eq(circles.buildingId, buildingId), inArray(circles.status, [...LIVE])));
+    .where(and(eq(circles.buildingId, buildingId), inArray(circles.status, [...PLACED])));
   return db
     .select()
     .from(residents)
@@ -162,6 +164,6 @@ export async function circleForResident(db: Db, residentId: string) {
     .innerJoin(circles, eq(circles.id, circleMembers.circleId))
     .where(eq(circleMembers.residentId, residentId))
     .orderBy(asc(circles.createdAt));
-  const live = rows.find((r) => r.status === "active" || r.status === "forming");
+  const live = rows.find((r) => (LIVE as readonly string[]).includes(r.status));
   return (live ?? rows.at(-1))?.id ?? null;
 }
