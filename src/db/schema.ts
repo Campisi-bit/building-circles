@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   boolean,
   integer,
@@ -9,6 +10,11 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+/** URL-safe random secret for links that stand in for a login. */
+export function randomToken(): string {
+  return randomBytes(18).toString("base64url");
+}
+
 export const buildings = pgTable("buildings", {
   id: uuid("id").primaryKey().defaultRandom(),
   slug: text("slug").notNull().unique(),
@@ -16,6 +22,13 @@ export const buildings = pgTable("buildings", {
   city: text("city"),
   clubroom: text("clubroom").notNull().default("Clubroom"),
   units: integer("units"),
+  /** IANA time zone used for meeting times, e.g. America/Denver. */
+  timezone: text("timezone").notNull().default("America/Los_Angeles"),
+  /** Secret for the landlord's read-only dashboard link. */
+  dashboardToken: text("dashboard_token")
+    .notNull()
+    .unique()
+    .$defaultFn(() => randomToken()),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -36,6 +49,13 @@ export const residents = pgTable(
     canBring: text("can_bring"),
     willingToHost: boolean("willing_to_host").notNull().default(false),
     smsConsentAt: timestamp("sms_consent_at", { withTimezone: true }).notNull(),
+    /** Set when the resident texts STOP. We never text them again after that. */
+    optedOutAt: timestamp("opted_out_at", { withTimezone: true }),
+    /** Secret for the resident's personal circle link (no passwords to remember). */
+    accessToken: text("access_token")
+      .notNull()
+      .unique()
+      .$defaultFn(() => randomToken()),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("residents_building_phone").on(t.buildingId, t.phone)],
@@ -50,10 +70,13 @@ export const circles = pgTable("circles", {
   activity: text("activity").notNull(),
   slot: text("slot").notNull(),
   room: text("room"),
+  /** Local start time, "HH:MM". */
+  startTime: text("start_time").notNull().default("19:00"),
   hostId: uuid("host_id").references(() => residents.id, { onDelete: "set null" }),
   status: text("status", { enum: ["forming", "active", "graduated", "ended"] })
     .notNull()
     .default("forming"),
+  graduatedAt: timestamp("graduated_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -67,6 +90,10 @@ export const circleMembers = pgTable(
       .notNull()
       .references(() => residents.id, { onDelete: "cascade" }),
     role: text("role", { enum: ["member", "host", "cohost"] }).notNull().default("member"),
+    /** Member agreed to let circle-mates see their phone number (offered from week 6). */
+    shareContact: boolean("share_contact").notNull().default(false),
+    /** Meeting number after which the host was last nudged about this member. */
+    nudgedAfterMeeting: integer("nudged_after_meeting"),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.circleId, t.residentId] })],
@@ -77,12 +104,16 @@ export const meetings = pgTable("meetings", {
   circleId: uuid("circle_id")
     .notNull()
     .references(() => circles.id, { onDelete: "cascade" }),
+  /** 1 for the first meeting of the circle, 2 for the second, and so on. */
+  number: integer("number").notNull(),
   startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
   plan: text("plan"),
+  reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+  checkinSentAt: timestamp("checkin_sent_at", { withTimezone: true }),
 });
 
-export const attendance = pgTable(
-  "attendance",
+export const rsvps = pgTable(
+  "rsvps",
   {
     meetingId: uuid("meeting_id")
       .notNull()
@@ -90,10 +121,59 @@ export const attendance = pgTable(
     residentId: uuid("resident_id")
       .notNull()
       .references(() => residents.id, { onDelete: "cascade" }),
-    checkedInAt: timestamp("checked_in_at", { withTimezone: true }).notNull().defaultNow(),
+    going: boolean("going").notNull(),
+    bringing: text("bringing"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.meetingId, t.residentId] })],
 );
 
+/** "Who did you see?" A check-in by `residentId` naming `seenId`. */
+export const sightings = pgTable(
+  "sightings",
+  {
+    meetingId: uuid("meeting_id")
+      .notNull()
+      .references(() => meetings.id, { onDelete: "cascade" }),
+    residentId: uuid("resident_id")
+      .notNull()
+      .references(() => residents.id, { onDelete: "cascade" }),
+    seenId: uuid("seen_id")
+      .notNull()
+      .references(() => residents.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.meetingId, t.residentId, t.seenId] })],
+);
+
+export const messages = pgTable("messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  buildingId: uuid("building_id").references(() => buildings.id, { onDelete: "cascade" }),
+  residentId: uuid("resident_id").references(() => residents.id, { onDelete: "set null" }),
+  direction: text("direction", { enum: ["out", "in"] }).notNull(),
+  kind: text("kind").notNull(),
+  phone: text("phone").notNull(),
+  body: text("body").notNull(),
+  /** "test" means it went to the test outbox instead of a real phone. */
+  status: text("status", { enum: ["sent", "test", "failed", "received", "skipped"] }).notNull(),
+  providerId: text("provider_id"),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Messages a human must look at, such as possible crisis language. */
+export const alerts = pgTable("alerts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  buildingId: uuid("building_id").references(() => buildings.id, { onDelete: "cascade" }),
+  residentId: uuid("resident_id").references(() => residents.id, { onDelete: "set null" }),
+  messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
+  kind: text("kind", { enum: ["crisis", "safety"] }).notNull(),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+});
+
+
 export type Building = typeof buildings.$inferSelect;
 export type Resident = typeof residents.$inferSelect;
+export type Circle = typeof circles.$inferSelect;
+export type Meeting = typeof meetings.$inferSelect;

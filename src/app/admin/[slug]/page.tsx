@@ -39,12 +39,18 @@ async function AdminBuilding({ params }: { params: Promise<{ slug: string }> }) 
         </p>
       </div>
 
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Link href={`/admin/${building.slug}/poster`} className="rounded-lg bg-accent px-4 py-2 font-semibold text-white">
           Print QR poster
         </Link>
+        <Link href={`/admin/${building.slug}/circles`} className="rounded-lg border border-black/15 px-4 py-2">
+          Circles
+        </Link>
+        <Link href={`/admin/${building.slug}/messages`} className="rounded-lg border border-black/15 px-4 py-2">
+          Texts and alerts
+        </Link>
         <Link href={`/b/${building.slug}`} className="rounded-lg border border-black/15 px-4 py-2">
-          Open resident page
+          Resident page
         </Link>
       </div>
 

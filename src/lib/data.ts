@@ -40,7 +40,7 @@ export async function listBuildings(db: Db) {
 
 export async function createBuilding(
   db: Db,
-  input: { name: string; city?: string; clubroom?: string; units?: number },
+  input: { name: string; city?: string; clubroom?: string; units?: number; timezone?: string },
 ) {
   const base = slugify(input.name) || "building";
   let slug = base;
@@ -53,6 +53,7 @@ export async function createBuilding(
       city: input.city,
       clubroom: input.clubroom || "Clubroom",
       units: input.units,
+      ...(input.timezone ? { timezone: input.timezone } : {}),
     })
     .returning();
   return b;

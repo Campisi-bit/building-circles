@@ -11,6 +11,7 @@ const schema = z.object({
   city: z.string().trim().max(60).optional(),
   clubroom: z.string().trim().max(60).optional(),
   units: z.coerce.number().int().positive().max(5000).optional(),
+  timezone: z.enum(["America/New_York", "America/Chicago", "America/Denver", "America/Phoenix", "America/Los_Angeles"]),
 });
 
 const blankToUndefined = (v: FormDataEntryValue | null) => {
@@ -27,6 +28,7 @@ export async function addBuilding(form: FormData) {
     city: blankToUndefined(form.get("city")),
     clubroom: blankToUndefined(form.get("clubroom")),
     units: blankToUndefined(form.get("units")),
+    timezone: blankToUndefined(form.get("timezone")) ?? "America/Denver",
   });
   if (!parsed.success) throw new Error("Building name is required");
   const b = await createBuilding(await getDb(), parsed.data);

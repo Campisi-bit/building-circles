@@ -22,6 +22,13 @@ export default function AdminPage() {
           <input name="clubroom" placeholder="Clubroom name" className={input} />
           <input name="units" inputMode="numeric" placeholder="Units" className={input} />
         </div>
+        <select name="timezone" defaultValue="America/Denver" className={input}>
+          <option value="America/New_York">Eastern time</option>
+          <option value="America/Chicago">Central time</option>
+          <option value="America/Denver">Mountain time</option>
+          <option value="America/Phoenix">Arizona</option>
+          <option value="America/Los_Angeles">Pacific time</option>
+        </select>
         <button className="rounded-lg bg-accent px-4 py-2 font-semibold text-white">Add</button>
       </form>
     </div>

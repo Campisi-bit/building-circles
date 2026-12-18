@@ -1,7 +1,3 @@
-import path from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as schema from "@/db/schema";
 import type { Db } from "@/db";
@@ -14,12 +10,12 @@ import {
   saveSignup,
   slugify,
 } from "../data";
+import { testDb } from "./helpers";
 
 let db: Db;
 
 beforeEach(async () => {
-  db = drizzle(new PGlite(), { schema });
-  await migrate(db, { migrationsFolder: path.resolve(__dirname, "../../../drizzle") });
+  db = await testDb();
 });
 
 const signup = {
