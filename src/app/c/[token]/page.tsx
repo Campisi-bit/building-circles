@@ -3,9 +3,11 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { getDb } from "@/db";
 import { memberView, type MemberView } from "@/lib/member-view";
+import { interestLabel, promptLabel } from "@/lib/options";
 import { formatMeeting } from "@/lib/time";
 import { PlanEditor } from "./plan-editor";
 import {
+  answer,
   checkin,
   graduate,
   rsvp,
@@ -61,7 +63,18 @@ function CircleView({ v, token }: { v: Extract<MemberView, { members: unknown }>
           {host ? ` · hosted by ${host.id === v.me.id ? "you" : host.firstName}` : ""}
           {v.circle.status === "active" ? ` · night ${Math.min(nightsDone + 1, v.meetings.length)} of ${v.meetings.length}` : ""}
         </p>
-        <div className="flex gap-3 text-sm">
+        {v.meetings.length > 0 && (
+          <div className="flex gap-1.5 pt-1" aria-label={`${nightsDone} of ${v.meetings.length} nights so far`}>
+            {v.meetings.map((m) => (
+              <div
+                key={m.id}
+                title={`Night ${m.number}`}
+                className={`h-2.5 flex-1 rounded-full ${m.startsAt <= new Date() ? "bg-accent" : m.id === v.next?.id ? "bg-accent/40" : "bg-black/10"}`}
+              />
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2 text-sm">
           {v.streak > 0 && <span className="rounded-full bg-accent/10 px-3 py-1 text-accent">{v.streak} {v.streak === 1 ? "week" : "weeks"} in a row together</span>}
           {v.neighbors > 0 && <span className="rounded-full bg-black/5 px-3 py-1">You know {v.neighbors} {v.neighbors === 1 ? "neighbor" : "neighbors"} here</span>}
         </div>
@@ -121,22 +134,71 @@ function CircleView({ v, token }: { v: Extract<MemberView, { members: unknown }>
         </section>
       )}
 
+      {v.question && (
+        <section className={card + " bg-accent/5"}>
+          <p className="text-sm font-semibold uppercase tracking-wide text-accent">Night {v.question.night} question</p>
+          <h2 className="text-xl font-semibold">{v.question.text}</h2>
+          {v.question.mine ? (
+            <>
+              <p className="text-sm"><span className="font-medium">You:</span> {v.question.mine}</p>
+              {v.question.answers.length > 0 ? (
+                <ul className="space-y-2">
+                  {v.question.answers.map((a, i) => (
+                    <li key={i} className="rounded-xl bg-white p-3 text-sm">
+                      <span className="font-medium">{a.name}:</span> {a.body}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">You&apos;re first. Your circle will see your answer when they answer.</p>
+              )}
+            </>
+          ) : (
+            <form action={answer.bind(null, token, v.question.meetingId)} className="space-y-2">
+              <p className="text-sm text-muted">
+                {v.question.answeredCount > 0
+                  ? `${v.question.answeredCount} ${v.question.answeredCount === 1 ? "neighbor has" : "neighbors have"} answered. Answer to see what they said.`
+                  : "Answer first, then see what everyone else says. Great thing to talk about on the night."}
+              </p>
+              <input name="answer" required maxLength={200} className="w-full rounded-xl border border-black/15 bg-white px-4 py-3" placeholder="Your answer" />
+              <button className={primary}>Answer and see theirs</button>
+            </form>
+          )}
+        </section>
+      )}
+
       {v.isHost && v.circle.status === "active" && <HostTools v={v} token={token} />}
 
-      <section className={card}>
-        <h2 className="text-lg font-semibold">Your circle</h2>
-        <ul className="space-y-1">
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Meet your circle</h2>
+        <ul className="grid grid-cols-2 gap-3">
           {v.members.map((m) => (
-            <li key={m.id} className="flex justify-between">
-              <span>
-                {m.firstName}
-                {m.id === v.me.id && " (you)"}
-                {m.role === "host" && " · host"}
-                {m.role === "cohost" && " · co-host"}
-                {m.floor != null && <span className="text-muted"> · floor {m.floor}</span>}
-              </span>
-              {m.canBring && <span className="text-sm text-muted">ask me about: {m.canBring}</span>}
-              {done && m.shareContact && m.id !== v.me.id && <a className="text-accent underline" href={`sms:${m.phone}`}>{m.phone}</a>}
+            <li key={m.id} className="space-y-1 rounded-2xl bg-white p-4 ring-1 ring-black/10">
+              <div className="flex items-center gap-2">
+                <span className="flex size-9 items-center justify-center rounded-full bg-accent/15 font-semibold text-accent">
+                  {m.firstName.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="font-semibold leading-tight">
+                  {m.firstName}
+                  {m.id === v.me.id && <span className="font-normal text-muted"> (you)</span>}
+                  <span className="block text-xs font-normal text-muted">
+                    {m.role === "host" ? "Host" : m.role === "cohost" ? "Co-host" : "Neighbor"}
+                    {m.floor != null && ` · floor ${m.floor}`}
+                  </span>
+                </span>
+              </div>
+              {m.promptId && m.promptAnswer ? (
+                <p className="text-sm">
+                  <span className="block text-xs text-muted">{promptLabel(m.promptId)}</span>
+                  {m.promptAnswer}
+                </p>
+              ) : (
+                <p className="text-xs text-muted">Into {m.interests.slice(0, 2).map((i) => interestLabel(i).toLowerCase()).join(" and ")}</p>
+              )}
+              {m.canBring && <p className="text-xs text-muted">Can bring: {m.canBring}</p>}
+              {done && m.shareContact && m.id !== v.me.id && (
+                <a className="text-sm text-accent underline" href={`sms:${m.phone}`}>{m.phone}</a>
+              )}
             </li>
           ))}
         </ul>

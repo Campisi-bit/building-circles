@@ -7,6 +7,7 @@ import { circleMembers, meetings } from "@/db/schema";
 import { recordCheckin, setRsvp } from "@/lib/attendance";
 import { draftPlan } from "@/lib/plans";
 import { graduateCircle } from "@/lib/graduation";
+import { answerQuestion } from "@/lib/questions";
 import { memberView } from "@/lib/member-view";
 import { sendText } from "@/lib/sms";
 import { formatMeeting } from "@/lib/time";
@@ -118,5 +119,17 @@ export async function graduate(token: string, form: FormData) {
   const choice = String(form.get("choice"));
   if (choice !== "continue" && choice !== "end") throw new Error("Pick an option");
   await graduateCircle(db, view.circle.id, choice);
+  revalidatePath(`/c/${token}`);
+}
+
+export async function answer(token: string, meetingId: string, form: FormData) {
+  const { db, view } = await load(token);
+  if (!("question" in view) || view.question?.meetingId !== meetingId) throw new Error("Question closed");
+  await answerQuestion(db, {
+    buildingId: view.building.id,
+    meetingId,
+    residentId: view.me.id,
+    body: String(form.get("answer") ?? ""),
+  });
   revalidatePath(`/c/${token}`);
 }

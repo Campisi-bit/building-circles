@@ -3,6 +3,8 @@ import type { Db } from "@/db";
 import { buildings, residents } from "@/db/schema";
 import { attendees, hasCheckedIn, neighborsMet, rsvpsFor } from "./attendance";
 import { circleForResident, getCircle } from "./circles";
+import { questionFor } from "./options";
+import { answersFor } from "./questions";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -52,6 +54,24 @@ export async function memberView(db: Db, token: string, now = new Date()) {
       ? members.filter((m) => m.id !== me.id && m.role !== "host" && !m.optedOutAt && recent.every((r) => !seen.get(r.id)!.has(m.id)))
       : [];
 
+  // The night's question: answer it to see everyone else's.
+  let question = null;
+  if (next && circle.status === "active") {
+    const all = await answersFor(db, next.id, me.id);
+    const mine = all.find((a) => a.residentId === me.id) ?? null;
+    const others = all.filter((a) => a.residentId !== me.id);
+    question = {
+      meetingId: next.id,
+      night: next.number,
+      text: questionFor(next.number),
+      mine: mine?.body ?? null,
+      answeredCount: others.length,
+      answers: mine
+        ? others.map((a) => ({ name: members.find((m) => m.id === a.residentId)?.firstName ?? "A neighbor", body: a.body }))
+        : [],
+    };
+  }
+
   const myAttendance = past.filter((m) => seen.get(m.id)?.has(me.id)).length;
   const graduationReady = circle.status === "active" && meetings.length > 0 && meetings.at(-1)!.startsAt <= now;
 
@@ -75,6 +95,7 @@ export async function memberView(db: Db, token: string, now = new Date()) {
     myAttendance,
     missingTwice: isHost ? missingTwice : [],
     graduationReady,
+    question,
   } as const;
 }
 

@@ -1,10 +1,11 @@
 import { and, eq, gt, inArray, isNull, lte } from "drizzle-orm";
 import type { Db } from "@/db";
-import { buildings, circleMembers, circles, meetings, type Building } from "@/db/schema";
+import { answers, buildings, circleMembers, circles, meetings, type Building } from "@/db/schema";
 import { attendees } from "./attendance";
 import { getCircle, type CircleMember } from "./circles";
 import { appUrl } from "./env";
 import { sendText } from "./sms";
+import { promptLabel } from "./options";
 import { formatMeeting, zonedDate } from "./time";
 
 const HOUR = 60 * 60 * 1000;
@@ -14,6 +15,8 @@ export const circleLink = (m: Pick<CircleMember, "accessToken">) => `${appUrl()}
 const floorText = (floor: number | null) => (floor == null ? "" : ` (floor ${floor})`);
 
 export function revealText(opts: {
+  /** A circle-mate's neighbor-card answer, to give people a reason to tap. */
+  teaser?: string | null;
   circleName: string;
   firstMeeting: string;
   room: string;
@@ -26,10 +29,11 @@ export function revealText(opts: {
   const who = opts.isHost
     ? `You're hosting: your circle page drafts a plan for night 1.`
     : `Host: ${opts.host.firstName}${floorText(opts.host.floor)}.`;
+  const teaser = opts.teaser ? ` One of them: "${opts.teaser}"` : "";
   return (
-    `Building Circles: your circle is ready! ${opts.circleName}, first night ${opts.firstMeeting}, ${opts.room}. ` +
-    `${who} ${opts.count} neighbors from ${opts.floors} floors. See who's in: ${opts.link} ` +
-    `Reply STOP to opt out.`
+    `Building Circles: your circle is ready. ${opts.count} neighbors from ${opts.floors} floors.${teaser} ` +
+    `${opts.circleName}, first night ${opts.firstMeeting}, ${opts.room}. ${who} ` +
+    `Meet them: ${opts.link} Reply STOP to opt out.`
   );
 }
 
@@ -40,12 +44,18 @@ export async function sendCircleReveal(db: Db, building: Building, circleId: str
   const { circle, members, meetings: ms } = data;
   const host = members.find((m) => m.role === "host") ?? members[0];
   const floors = new Set(members.map((m) => m.floor)).size;
+  const withCards = members.filter((m) => m.promptId && m.promptAnswer);
   for (const m of members) {
+    // Tease someone else's card, never your own.
+    const pick = withCards.filter((x) => x.id !== m.id);
+    const t = pick.length > 0 ? pick[(m.id.charCodeAt(0) + pick.length) % pick.length] : null;
+    const teaser = t ? `${promptLabel(t.promptId)}: ${t.promptAnswer}`.slice(0, 90) : null;
     await sendText(db, {
       buildingId: building.id,
       resident: m,
       kind: "reveal",
       body: revealText({
+        teaser,
         circleName: circle.name,
         firstMeeting: formatMeeting(ms[0].startsAt, building.timezone),
         room: circle.room ?? building.clubroom,
@@ -107,13 +117,18 @@ export async function sendDueReminders(db: Db, now = new Date()) {
     const data = await getCircle(db, circle.id);
     if (!data) continue;
     const day = zonedDate(meeting.startsAt, building.timezone) === zonedDate(now, building.timezone) ? "Tonight" : "Tomorrow";
+    const answered = (await db.select({ id: answers.residentId }).from(answers).where(and(eq(answers.meetingId, meeting.id), eq(answers.hidden, false)))).length;
+    const hook =
+      answered > 0
+        ? `${answered} ${answered === 1 ? "neighbor has" : "neighbors have"} answered this week's question. Answer to see theirs: `
+        : `This week's question is up. Plan and who's coming: `;
     const time = new Intl.DateTimeFormat("en-US", { timeZone: building.timezone, hour: "numeric", minute: "2-digit" }).format(meeting.startsAt);
     for (const m of data.members) {
       await sendText(db, {
         buildingId: building.id,
         resident: m,
         kind: "reminder",
-        body: `${day} ${time}: ${circle.name}, night ${meeting.number} of 8, ${circle.room ?? building.clubroom}. Reply Y if you're coming or N if you can't. Plan and who's coming: ${circleLink(m)}`,
+        body: `${day} ${time}: ${circle.name}, night ${meeting.number} of 8, ${circle.room ?? building.clubroom}. Reply Y if you're coming or N if you can't. ${hook}${circleLink(m)}`,
       });
       sent++;
     }

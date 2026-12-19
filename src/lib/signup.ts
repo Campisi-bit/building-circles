@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { INTERESTS, SLOTS } from "./options";
+import { INTERESTS, PROMPTS, SLOTS } from "./options";
 
 const slotIds = SLOTS.map((s) => s.id) as [string, ...string[]];
 const interestIds = INTERESTS.map((i) => i.id) as [string, ...string[]];
+const promptIds = PROMPTS.map((p) => p.id) as [string, ...string[]];
 
 /** Normalize a US phone number to E.164 (+1XXXXXXXXXX), or return null. */
 export function normalizePhone(raw: string): string | null {
@@ -31,10 +32,14 @@ export const signupSchema = z.object({
     .min(1, "Pick at least one thing you'd enjoy")
     .max(3, "Pick up to three"),
   canBring: z.string().trim().max(120).optional(),
+  promptId: z.enum(promptIds).optional(),
+  promptAnswer: z.string().trim().max(100, "Keep it under 100 characters").optional(),
+  /** Invite code from the link that brought this resident. */
+  invitedBy: z.string().trim().max(20).optional(),
   willingToHost: z.boolean(),
   adultOnLease: z.literal(true, { message: "Circles are for adults on the lease" }),
   smsConsent: z.literal(true, { message: "We need your OK to text you about your circle" }),
-});
+}).refine((v) => !v.promptAnswer || v.promptId, { message: "Pick a prompt for your answer", path: ["promptId"] });
 
 export type SignupInput = z.infer<typeof signupSchema>;
 
@@ -42,6 +47,10 @@ export type SignupInput = z.infer<typeof signupSchema>;
 export function parseSignupForm(form: FormData) {
   const floorRaw = String(form.get("floor") ?? "").trim();
   const canBring = String(form.get("canBring") ?? "").trim();
+  const opt = (k: string) => {
+    const v = String(form.get(k) ?? "").trim();
+    return v === "" ? undefined : v;
+  };
   return signupSchema.safeParse({
     firstName: String(form.get("firstName") ?? ""),
     phone: String(form.get("phone") ?? ""),
@@ -49,6 +58,9 @@ export function parseSignupForm(form: FormData) {
     availability: form.getAll("availability").map(String),
     interests: form.getAll("interests").map(String),
     canBring: canBring === "" ? undefined : canBring,
+    promptId: opt("promptAnswer") ? opt("promptId") : undefined,
+    promptAnswer: opt("promptAnswer"),
+    invitedBy: opt("invitedBy"),
     willingToHost: form.get("willingToHost") === "on",
     adultOnLease: form.get("adultOnLease") === "on",
     smsConsent: form.get("smsConsent") === "on",

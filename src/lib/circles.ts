@@ -126,6 +126,9 @@ export type CircleMember = {
   optedOutAt: Date | null;
   accessToken: string;
   canBring: string | null;
+  interests: string[];
+  promptId: string | null;
+  promptAnswer: string | null;
   role: "member" | "host" | "cohost";
   shareContact: boolean;
   nudgedAfterMeeting: number | null;
@@ -148,6 +151,9 @@ export async function getCircle(db: Db, circleId: string) {
     optedOutAt: r.optedOutAt,
     accessToken: r.accessToken,
     canBring: r.canBring,
+    interests: r.interests,
+    promptId: r.promptId,
+    promptAnswer: r.promptAnswer,
     role: m.role,
     shareContact: m.shareContact,
     nudgedAfterMeeting: m.nudgedAfterMeeting,

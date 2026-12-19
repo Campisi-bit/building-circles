@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
+  type AnyPgColumn,
   boolean,
   integer,
   pgTable,
@@ -47,6 +48,16 @@ export const residents = pgTable(
     availability: text("availability").array().notNull(),
     interests: text("interests").array().notNull(),
     canBring: text("can_bring"),
+    /** A fun "neighbor card" answer shown to circle-mates, e.g. "Something I could teach you in 10 minutes". */
+    promptId: text("prompt_id"),
+    promptAnswer: text("prompt_answer"),
+    /** Public code for this resident's invite link. Not a secret, unlike accessToken. */
+    inviteCode: text("invite_code")
+      .notNull()
+      .unique()
+      .$defaultFn(() => randomBytes(5).toString("base64url")),
+    /** The neighbor whose invite link brought this resident, if any. */
+    invitedById: uuid("invited_by_id").references((): AnyPgColumn => residents.id, { onDelete: "set null" }),
     willingToHost: boolean("willing_to_host").notNull().default(false),
     smsConsentAt: timestamp("sms_consent_at", { withTimezone: true }).notNull(),
     /** Set when the resident texts STOP. We never text them again after that. */
@@ -159,6 +170,24 @@ export const messages = pgTable("messages", {
   error: text("error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Answers to a night's "question of the week", visible to the circle once you answer too. */
+export const answers = pgTable(
+  "answers",
+  {
+    meetingId: uuid("meeting_id")
+      .notNull()
+      .references(() => meetings.id, { onDelete: "cascade" }),
+    residentId: uuid("resident_id")
+      .notNull()
+      .references(() => residents.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    /** Held back from the circle because it needs a person to look at it first. */
+    hidden: boolean("hidden").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.meetingId, t.residentId] })],
+);
 
 /** Messages a human must look at, such as possible crisis language. */
 export const alerts = pgTable("alerts", {

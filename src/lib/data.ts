@@ -93,6 +93,14 @@ export async function openCircles(db: Db, buildingId: string) {
  * updates the earlier answers instead of creating a duplicate.
  */
 export async function saveSignup(db: Db, buildingId: string, input: SignupInput) {
+  const inviter = input.invitedBy
+    ? (
+        await db
+          .select({ id: residents.id })
+          .from(residents)
+          .where(and(eq(residents.buildingId, buildingId), eq(residents.inviteCode, input.invitedBy)))
+      )[0]
+    : undefined;
   const values = {
     buildingId,
     firstName: input.firstName,
@@ -101,6 +109,9 @@ export async function saveSignup(db: Db, buildingId: string, input: SignupInput)
     availability: input.availability,
     interests: input.interests,
     canBring: input.canBring ?? null,
+    promptId: input.promptAnswer ? (input.promptId ?? null) : null,
+    promptAnswer: input.promptAnswer ?? null,
+    invitedById: inviter?.id ?? null,
     willingToHost: input.willingToHost,
     smsConsentAt: new Date(),
   };
@@ -115,6 +126,8 @@ export async function saveSignup(db: Db, buildingId: string, input: SignupInput)
         availability: values.availability,
         interests: values.interests,
         canBring: values.canBring,
+        promptId: values.promptId,
+        promptAnswer: values.promptAnswer,
         willingToHost: values.willingToHost,
         smsConsentAt: values.smsConsentAt,
       },
@@ -129,4 +142,10 @@ export async function listResidents(db: Db, buildingId: string) {
     .from(residents)
     .where(eq(residents.buildingId, buildingId))
     .orderBy(desc(residents.createdAt));
+}
+
+/** A resident looked up by their secret link token. */
+export async function residentByToken(db: Db, token: string) {
+  const [r] = await db.select().from(residents).where(eq(residents.accessToken, token));
+  return r ?? null;
 }

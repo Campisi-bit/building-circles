@@ -1,11 +1,13 @@
 "use client";
 
 import { useActionState } from "react";
-import { INTERESTS, SLOTS } from "@/lib/options";
+import { INTERESTS, PROMPTS, SLOTS } from "@/lib/options";
 import type { JoinState } from "./actions";
 
 type Props = {
   action: (prev: JoinState, form: FormData) => Promise<JoinState>;
+  /** Invite code from the link that brought this person, if any. */
+  invitedBy?: string;
 };
 
 function FieldError({ msg }: { msg?: string }) {
@@ -15,13 +17,14 @@ function FieldError({ msg }: { msg?: string }) {
 const chip =
   "cursor-pointer rounded-full border border-black/15 bg-white px-4 py-2 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent has-[:checked]:text-white";
 
-export function JoinForm({ action }: Props) {
+export function JoinForm({ action, invitedBy }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   const e = state.errors ?? {};
   const v = state.values;
 
   return (
     <form action={formAction} className="space-y-8">
+      {invitedBy && <input type="hidden" name="invitedBy" value={invitedBy} />}
       <fieldset className="space-y-3">
         <legend className="text-lg font-semibold">1. When are you usually free?</legend>
         <div className="flex flex-wrap gap-2">
@@ -76,6 +79,28 @@ export function JoinForm({ action }: Props) {
             for each night, a small budget and a rent credit.</span>
           </span>
         </label>
+      </fieldset>
+
+      <fieldset className="space-y-3">
+        <legend className="text-lg font-semibold">4. Your neighbor card <span className="font-normal text-muted">(optional)</span></legend>
+        <p className="text-sm text-muted">Your circle sees this when they meet you. One line gives people something to ask you about.</p>
+        <select
+          name="promptId"
+          defaultValue={v?.promptId || PROMPTS[0].id}
+          className="w-full rounded-xl border border-black/15 bg-white px-4 py-3"
+        >
+          {PROMPTS.map((p) => (
+            <option key={p.id} value={p.id}>{p.label}</option>
+          ))}
+        </select>
+        <input
+          name="promptAnswer"
+          defaultValue={v?.promptAnswer}
+          maxLength={100}
+          placeholder="How to fold a perfect dumpling"
+          className="w-full rounded-xl border border-black/15 bg-white px-4 py-3"
+        />
+        <FieldError msg={e.promptAnswer ?? e.promptId} />
       </fieldset>
 
       <fieldset className="space-y-3">
